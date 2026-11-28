@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "cart",
     "orders",
     "tickets",
+    "discord_bot",
 ]
 
 MIDDLEWARE = [
