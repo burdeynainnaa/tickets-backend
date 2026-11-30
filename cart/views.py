@@ -45,7 +45,7 @@ class CartDetail(APIView):
         item = get_object_or_404(Cart, id=id)
         if item.user != request.user:
             logger.warning(
-                f"користувач id={request.user.id} намагався видалити позицію кошика id={id}"
+                f"Користувач id={request.user.id} намагався видалити позицію кошика id={id}"
             )
             return Response(
                 {"error": "Ви не маєте прав видаляти цю позицію з кошика"},
