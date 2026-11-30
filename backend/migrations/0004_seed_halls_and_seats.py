@@ -246,70 +246,71 @@ def halls_and_seats(apps, schema_editor):
     step_y = 38
     aisle_gap = 26
     sector_gap = 30
+    canvas_width = 860
 
-    for v_cfg in venues_config:
-        venue = Venue.objects.filter(name=v_cfg['venue_name']).first()
+    for venue_cfg in venues_config:
+        venue = Venue.objects.filter(name=venue_cfg["venue_name"]).first()
         if not venue:
             continue
 
-        created_halls = []
-        default_hall_entry = None
+        default_hall = None
+        extra_halls = []
 
-        for h_cfg in v_cfg['halls']:
-            max_cols = max(sec['cols'] for sec in h_cfg['sectors'])
-            has_aisle = max_cols >= 12
-            max_row_width = (max_cols - 1) * step_x + (aisle_gap if has_aisle else 0)
-            width = max(840, max_row_width + 120)
-
+        for hall_cfg in venue_cfg["halls"]:
             hall = Hall.objects.create(
                 venue=venue,
-                name=h_cfg['hall_name'],
-                width=width,
+                name=hall_cfg["hall_name"],
+                width=canvas_width,
                 height=600,
-                stage_label='СЦЕНА',
+                stage_label="СЦЕНА",
             )
 
-            wheelchair_sec_idx = next(
-                (i for i, s in enumerate(h_cfg['sectors']) if not s.get('vip_all')),
-                0,
-            )
+            wheelchair_sector_name = None
+            for sec in hall_cfg["sectors"]:
+                if not sec.get("vip_all"):
+                    wheelchair_sector_name = sec["name"]
+                    break
 
             seats = []
             current_y = 95
 
-            for sec_idx, sec in enumerate(h_cfg['sectors']):
-                cols = sec['cols']
-                vip_all = sec.get('vip_all', False)
-                vip_rows = sec.get('vip_rows', set())
-                vip_center_rows = sec.get('vip_center_rows', set())
-                center_margin = cols // 4
+            for sec in hall_cfg["sectors"]:
+                cols = sec["cols"]
+                vip_all = sec.get("vip_all", False)
+                vip_rows = sec.get("vip_rows", set())
+                vip_center_rows = sec.get("vip_center_rows", set())
 
-                sec_aisle = aisle_gap if cols >= 12 else 0
-                row_width = (cols - 1) * step_x + sec_aisle
-                start_x = (width - row_width) // 2
+                has_aisle = cols >= 12
+                row_width = (cols - 1) * step_x + (aisle_gap if has_aisle else 0)
+                start_x = (canvas_width - row_width) // 2
 
-                for r in range(1, sec['rows'] + 1):
-                    is_wheelchair_row = (sec_idx == wheelchair_sec_idx) and (r == sec['rows'])
+                for row_num in range(1, sec["rows"] + 1):
+                    is_wheelchair_row = (
+                        sec["name"] == wheelchair_sector_name
+                        and row_num == sec["rows"]
+                    )
 
-                    for c in range(1, cols + 1):
-                        offset_aisle = sec_aisle if (sec_aisle and c > cols // 2) else 0
-                        x = start_x + (c - 1) * step_x + offset_aisle
+                    for col_num in range(1, cols + 1):
+                        x = start_x + (col_num - 1) * step_x
+                        if has_aisle and col_num > cols // 2:
+                            x += aisle_gap
 
-                        if is_wheelchair_row and c in (1, cols):
-                            category = 'wheelchair'
-                        elif vip_all or (r in vip_rows):
-                            category = 'vip'
-                        elif r in vip_center_rows and (center_margin < c <= cols - center_margin):
-                            category = 'vip'
-                        else:
-                            category = 'standard'
+                        category = "standard"
+                        if is_wheelchair_row and col_num in (1, cols):
+                            category = "wheelchair"
+                        elif vip_all or row_num in vip_rows:
+                            category = "vip"
+                        elif row_num in vip_center_rows and (
+                            cols // 4 < col_num <= cols - cols // 4
+                        ):
+                            category = "vip"
 
                         seats.append(
                             Seat(
                                 hall=hall,
-                                sector=sec['name'],
-                                row=r,
-                                number=c,
+                                sector=sec["name"],
+                                row=row_num,
+                                number=col_num,
                                 x=x,
                                 y=current_y,
                                 category=category,
@@ -321,39 +322,41 @@ def halls_and_seats(apps, schema_editor):
                 current_y += sector_gap
 
             hall.height = current_y + 30
-            hall.save(update_fields=['height'])
-
+            hall.save(update_fields=["height"])
             Seat.objects.bulk_create(seats)
-            hall_seats = list(Seat.objects.filter(hall=hall))
 
-            entry = (h_cfg, hall, hall_seats)
-            created_halls.append(entry)
-            if h_cfg.get('is_default') or default_hall_entry is None:
-                default_hall_entry = entry
+            if hall_cfg.get("is_default") or default_hall is None:
+                default_hall = hall
+            else:
+                extra_halls.append({"config": hall_cfg, "hall": hall})
 
-        events = Event.objects.filter(venue=venue).select_related('category')
-        event_seats = []
-
+        events = Event.objects.filter(venue=venue).select_related("category")
         for event in events:
-            chosen_entry = default_hall_entry
-            for h_cfg, hall, hall_seats in created_halls:
-                if h_cfg.get('is_default'):
-                    continue
-                cats = h_cfg.get('categories', set())
-                max_p = h_cfg.get('max_price')
-                if (cats and event.category.name in cats) or (max_p is not None and event.price <= max_p):
-                    chosen_entry = (h_cfg, hall, hall_seats)
+            target_hall = default_hall
+
+            for item in extra_halls:
+                cfg = item["config"]
+                allowed_categories = cfg.get("categories", set())
+                max_price = cfg.get("max_price")
+
+                matches_category = (
+                    allowed_categories and event.category.name in allowed_categories
+                )
+                matches_price = max_price is not None and event.price <= max_price
+
+                if matches_category or matches_price:
+                    target_hall = item["hall"]
                     break
 
-            _, target_hall, target_seats = chosen_entry
             event.hall = target_hall
-            event.save(update_fields=['hall'])
+            event.save(update_fields=["hall"])
 
-            for seat in target_seats:
-                if seat.category == 'vip':
-                    seat_price = (event.price * Decimal('1.5')).quantize(Decimal('0.01'))
-                elif seat.category == 'wheelchair':
-                    seat_price = (event.price * Decimal('0.8')).quantize(Decimal('0.01'))
+            event_seats = []
+            for seat in Seat.objects.filter(hall=target_hall):
+                if seat.category == "vip":
+                    seat_price = round(event.price * Decimal("1.30"), 2)
+                elif seat.category == "wheelchair":
+                    seat_price = round(event.price * Decimal("0.80"), 2)
                 else:
                     seat_price = event.price
 
@@ -361,7 +364,7 @@ def halls_and_seats(apps, schema_editor):
                     EventSeat(event=event, seat=seat, price=seat_price)
                 )
 
-        EventSeat.objects.bulk_create(event_seats, ignore_conflicts=True)
+            EventSeat.objects.bulk_create(event_seats, ignore_conflicts=True)
 
 def reverse_halls_and_seats(apps, schema_editor):
     Hall = apps.get_model('backend', 'Hall')
