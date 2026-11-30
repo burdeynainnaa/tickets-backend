@@ -1,8 +1,10 @@
+from decimal import Decimal
+
+from django.contrib.auth.models import User
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from decimal import Decimal
-from django.contrib.auth.models import User
 from django.utils import timezone
+
 
 class Category(models.Model):
     name = models.CharField(max_length=100)
@@ -38,6 +40,7 @@ class Hall(models.Model):
 
     def __str__(self):
         return f"{self.venue.name} - {self.name}"
+
 
 class Seat(models.Model):
     class Category(models.TextChoices):
@@ -91,6 +94,9 @@ class Event(models.Model):
         related_name="events",
     )
 
+    def __str__(self):
+        return self.title
+
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         if self.hall and not self.event_seats.exists():
@@ -111,9 +117,6 @@ class Event(models.Model):
             ]
             if event_seats:
                 EventSeat.objects.bulk_create(event_seats)
-                
-    def __str__(self):
-        return self.title
 
 
 class EventSeat(models.Model):
@@ -150,6 +153,9 @@ class EventSeat(models.Model):
             )
         ]
 
+    def __str__(self):
+        return f"{self.event.title} | {self.seat} [{self.status}]"
+
     def is_available(self):
         if self.status == self.Status.AVAILABLE:
             return True
@@ -160,6 +166,3 @@ class EventSeat(models.Model):
         ):
             return True
         return False
-
-    def __str__(self):
-        return f"{self.event.title} | {self.seat} [{self.status}]"
