@@ -78,6 +78,13 @@ def test_formatters_output():
     assert "Театр" in detail_msg
     assert "300 грн" in detail_msg
 
+    long_desc = "A" * 2500
+    long_msg = format_event_detail(
+        {"id": 3, "title": "Фестиваль", "description": long_desc}
+    )
+    assert len(long_msg) <= 2000
+    assert "…" in long_msg
+
 
 def test_bot_commands_faq_and_events():
     settings = BotSettings(
@@ -92,6 +99,11 @@ def test_bot_commands_faq_and_events():
     ]
 
     bot = create_bot(settings=settings, api_client=mock_client)
+    assert bot.allowed_mentions.everyone is False
+    assert bot.allowed_mentions.users is False
+    assert bot.allowed_mentions.roles is False
+    assert bot.allowed_mentions.replied_user is False
+
     ctx = MagicMock()
     ctx.send = AsyncMock()
 

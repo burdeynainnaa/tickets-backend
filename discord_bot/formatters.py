@@ -1,5 +1,7 @@
 from typing import Any
 
+MAX_DESCRIPTION_LEN = 1850
+
 FAQ_TEXT = (
     "**Часті питання (FAQ) — Eventify**\n"
     "• **Як обрати та купити квиток?** Перейдіть на сайт Eventify, оберіть подію, "
@@ -14,6 +16,19 @@ SUPPORT_TEXT = (
     "Якщо виникли питання щодо замовлення, оплати або доступу до акаунту — "
     "зверніться до адміністратора або перевірте статус замовлення на сайті."
 )
+
+
+def _truncate_description(
+    raw_description: Any, max_len: int = MAX_DESCRIPTION_LEN
+) -> str:
+    if raw_description is None:
+        return "Опис відсутній."
+    text = str(raw_description).strip()
+    if not text:
+        return "Опис відсутній."
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 1].rstrip() + "…"
 
 
 def format_events_list(events: list[dict[str, Any]], query: str = "") -> str:
@@ -43,7 +58,7 @@ def format_event_detail(event: dict[str, Any] | None) -> str:
         return "Подію не знайдено. Перевірте ID або скористайтеся командою `!events`."
 
     title = event.get("title", "Без назви")
-    description = event.get("description") or "Опис відсутній."
+    description = _truncate_description(event.get("description"))
     date_str = event.get("date") or "Дата уточнюється"
     price = event.get("price")
     price_line = f"\n**Ціна:** {price} грн" if price is not None else ""

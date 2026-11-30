@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import discord
@@ -22,7 +23,11 @@ def create_bot(
     intents = discord.Intents.default()
     intents.message_content = True
 
-    bot = commands.Bot(command_prefix=settings.command_prefix, intents=intents)
+    bot = commands.Bot(
+        command_prefix=settings.command_prefix,
+        intents=intents,
+        allowed_mentions=discord.AllowedMentions.none(),
+    )
     client = api_client or EventifyApiClient(
         base_url=settings.api_base_url, timeout=settings.request_timeout
     )
@@ -38,7 +43,7 @@ def create_bot(
     @bot.command(name="events")
     async def events_cmd(ctx: commands.Context, *, query: str = "") -> None:
         try:
-            events = client.search_events(query=query)
+            events = await asyncio.to_thread(client.search_events, query=query)
             await ctx.send(format_events_list(events, query=query))
         except EventifyApiError as exc:
             await ctx.send(str(exc))
@@ -46,7 +51,7 @@ def create_bot(
     @bot.command(name="event")
     async def event_detail_cmd(ctx: commands.Context, event_id: int) -> None:
         try:
-            event = client.get_event_detail(event_id=event_id)
+            event = await asyncio.to_thread(client.get_event_detail, event_id=event_id)
             await ctx.send(format_event_detail(event))
         except EventifyApiError as exc:
             await ctx.send(str(exc))
