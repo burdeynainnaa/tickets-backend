@@ -49,6 +49,7 @@ class TicketQRView(APIView):
         png_bytes = generate_qr_png(ticket.qr_token)
         return HttpResponse(png_bytes, content_type="image/png")
 
+
 class TicketPDFView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -58,15 +59,16 @@ class TicketPDFView(APIView):
     )
     def get(self, request, id):
         ticket = get_object_or_404(
-            Ticket.objects.select_related("event__venue", "event__artist", "user"), 
-            id=id, 
-            user=request.user
+            Ticket.objects.select_related("event__venue", "event__artist", "user"),
+            id=id,
+            user=request.user,
         )
         logger.debug(
             f"Користувач id={request.user.id} генерує PDF для квитка id={ticket.id}"
         )
         pdf_bytes = generate_ticket_pdf(ticket)
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = (f'attachment; filename="eventify_ticket_{ticket.id}.pdf"')
+        response["Content-Disposition"] = (
+            f'attachment; filename="eventify_ticket_{ticket.id}.pdf"'
+        )
         return response
-    

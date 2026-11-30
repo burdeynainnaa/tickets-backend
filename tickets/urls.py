@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import TicketListView, TicketQRView, TicketPDFView
+from .views import TicketListView, TicketPDFView, TicketQRView
 
 urlpatterns = [
     path("tickets/my/", TicketListView.as_view(), name="my-tickets"),
