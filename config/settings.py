@@ -45,8 +45,11 @@ INSTALLED_APPS = [
     "backend",
     "users",
     "drf_spectacular",
+    "django_filters",
     "cart",
     "orders",
+    "tickets",
+    "discord_bot",
 ]
 
 MIDDLEWARE = [
@@ -167,6 +170,8 @@ LOGGING = {
         "users": {"handlers": ["console"], "level": "DEBUG"},
         "backend": {"handlers": ["console"], "level": "DEBUG"},
         "orders": {"handlers": ["console"], "level": "INFO"},
+        "cart": {"handlers": ["console"], "level": "DEBUG"},
+        "tickets": {"handlers": ["console"], "level": "DEBUG"},
     },
 }
 
