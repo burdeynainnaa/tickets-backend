@@ -28,7 +28,7 @@ class OrderList(APIView):
         responses={200: OrderSerializer(many=True)},
     )
     def get(self, request):
-        logger.debug("Користувач id=%s запитує історію замовлень", request.user.id)
+        logger.debug(f"Користувач id={request.user.id} запитує історію замовлень")
         orders = Order.objects.filter(user=request.user).prefetch_related(
             "items__event", "items__seat", "items__seat__seat"
         )
@@ -48,8 +48,7 @@ class OrderList(APIView):
         )
         if not cart_items:
             logger.warning(
-                "Користувач id=%s намагався оформити замовлення з порожнім кошиком",
-                request.user.id,
+                f"Користувач id={request.user.id} намагався оформити замовлення з порожнім кошиком"
             )
             return Response(
                 {
@@ -62,9 +61,7 @@ class OrderList(APIView):
         for item in cart_items:
             if item.event.date < now:
                 logger.warning(
-                    "Користувач id=%s має минулу подію id=%s у кошику",
-                    request.user.id,
-                    item.event.id,
+                    f"Користувач id={request.user.id} має минулу подію id={item.event.id} у кошику"
                 )
                 return Response(
                     {
@@ -83,26 +80,29 @@ class OrderList(APIView):
                     locked_seats[event_seat.id] = event_seat
 
             for item in cart_items:
-                if item.seat_id:
-                    locked_seat = locked_seats[item.seat_id]
-                    if locked_seat.status == EventSeat.Status.SOLD or (
-                        locked_seat.status == EventSeat.Status.RESERVED
-                        and locked_seat.reserved_by_id != request.user.id
-                    ):
-                        return Response(
-                            {
-                                "error": f"Місце ({locked_seat.seat}) вже недоступне для покупки."
-                            },
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
+                if not item.seat_id:
+                    continue
+
+                locked_seat = locked_seats[item.seat_id]
+                is_sold = locked_seat.status == EventSeat.Status.SOLD
+                is_reserved_by_other = (
+                    locked_seat.status == EventSeat.Status.RESERVED
+                    and locked_seat.reserved_by_id != request.user.id
+                )
+                if is_sold or is_reserved_by_other:
+                    return Response(
+                        {
+                            "error": f"Місце ({locked_seat.seat}) вже недоступне для покупки."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
             total_price = Decimal("0.00")
             for item in cart_items:
-                unit_price = (
-                    locked_seats[item.seat_id].price
-                    if item.seat_id
-                    else item.event.price
-                )
+                if item.seat_id:
+                    unit_price = locked_seats[item.seat_id].price
+                else:
+                    unit_price = item.event.price
                 total_price += unit_price * item.amount
 
             order = Order.objects.create(
@@ -154,11 +154,7 @@ class OrderList(APIView):
             "items__event", "items__seat", "items__seat__seat"
         ).get(id=order.id)
         logger.info(
-            "Користувач id=%s оформив замовлення id=%s (сума=%s, позицій=%s, квитків=%s)",
-            request.user.id,
-            order.id,
-            order.total_price,
-            len(order_items),
-            len(tickets),
+            f"Користувач id={request.user.id} оформив замовлення id={order.id} "
+            f"(сума={order.total_price}, позицій={len(order_items)}, квитків={len(tickets)})"
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
