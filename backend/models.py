@@ -71,6 +71,14 @@ class Seat(models.Model):
         prefix = f"{self.sector}: " if self.sector else ""
         return f"{prefix}Ряд {self.row}, Місце {self.number} ({self.get_category_display()})"
 
+    def calculate_price(self, base_price):
+        price = Decimal(str(base_price))
+        if self.category == self.Category.VIP:
+            return round(price * Decimal("1.30"), 2)
+        if self.category == self.Category.WHEELCHAIR:
+            return round(price * Decimal("0.80"), 2)
+        return round(price, 2)
+
 
 class Event(models.Model):
     title = models.CharField(max_length=100)
@@ -100,21 +108,16 @@ class Event(models.Model):
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         if self.hall and not self.event_seats.exists():
-            base_price = Decimal(str(self.price))
-            seats = self.hall.seats.all()
-            event_seats = [
-                EventSeat(
-                    event=self,
-                    seat=seat,
-                    price=(
-                        round(base_price * Decimal("1.30"), 2)
-                        if seat.category == Seat.Category.VIP
-                        else base_price
-                    ),
-                    status=EventSeat.Status.AVAILABLE,
+            event_seats = []
+            for seat in self.hall.seats.all():
+                event_seats.append(
+                    EventSeat(
+                        event=self,
+                        seat=seat,
+                        price=seat.calculate_price(self.price),
+                        status=EventSeat.Status.AVAILABLE,
+                    )
                 )
-                for seat in seats
-            ]
             if event_seats:
                 EventSeat.objects.bulk_create(event_seats)
 
@@ -157,12 +160,12 @@ class EventSeat(models.Model):
         return f"{self.event.title} | {self.seat} [{self.status}]"
 
     def is_available(self):
+        if self.status == self.Status.SOLD:
+            return False
         if self.status == self.Status.AVAILABLE:
             return True
-        if (
-            self.status == self.Status.RESERVED
-            and self.reserved_until
-            and self.reserved_until < timezone.now()
-        ):
-            return True
+        if self.status == self.Status.RESERVED:
+            if self.reserved_until and self.reserved_until < timezone.now():
+                return True
+            return False
         return False

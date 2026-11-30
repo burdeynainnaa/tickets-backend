@@ -124,6 +124,12 @@ class HallLayoutSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "width", "height", "stage_label", "seats"]
 
     def get_seats(self, obj):
-        event = self.context["event"]
-        event_seats = event.event_seats.select_related("seat").all()
+        event = self.context.get("event")
+        if not event:
+            return []
+        event_seats = (
+            event.event_seats.select_related("seat")
+            .order_by("seat__y", "seat__x")
+            .all()
+        )
         return EventSeatSerializer(event_seats, many=True).data
