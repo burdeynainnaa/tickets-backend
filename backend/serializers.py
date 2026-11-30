@@ -3,7 +3,7 @@ import logging
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import Artist, Category, Event, Venue
+from .models import Artist, Category, Event, EventSeat, Hall, Venue
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,13 @@ class EventSerializer(serializers.ModelSerializer):
     venue_id = serializers.PrimaryKeyRelatedField(
         queryset=Venue.objects.all(), source="venue", write_only=True
     )
+    hall_id = serializers.PrimaryKeyRelatedField(
+        queryset=Hall.objects.all(),
+        source="hall",
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
 
     class Meta:
         model = Event
@@ -61,9 +68,11 @@ class EventSerializer(serializers.ModelSerializer):
             "category",
             "artist",
             "venue",
+            "hall",
             "category_id",
             "artist_id",
             "venue_id",
+            "hall_id",
         ]
 
     def validate_price(self, value):
@@ -77,3 +86,44 @@ class EventSerializer(serializers.ModelSerializer):
             logger.warning("Валідація події: дата в минулому")
             raise serializers.ValidationError("Не можна додавати минувші події")
         return value
+
+
+class EventSeatSerializer(serializers.ModelSerializer):
+    row = serializers.IntegerField(source="seat.row", read_only=True)
+    number = serializers.IntegerField(source="seat.number", read_only=True)
+    sector = serializers.CharField(source="seat.sector", read_only=True)
+    x = serializers.IntegerField(source="seat.x", read_only=True)
+    y = serializers.IntegerField(source="seat.y", read_only=True)
+    category = serializers.CharField(source="seat.category", read_only=True)
+    is_available = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EventSeat
+        fields = [
+            "id",
+            "sector",
+            "row",
+            "number",
+            "x",
+            "y",
+            "category",
+            "price",
+            "status",
+            "is_available",
+        ]
+
+    def get_is_available(self, obj):
+        return obj.is_available()
+
+
+class HallLayoutSerializer(serializers.ModelSerializer):
+    seats = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Hall
+        fields = ["id", "name", "width", "height", "stage_label", "seats"]
+
+    def get_seats(self, obj):
+        event = self.context["event"]
+        event_seats = event.event_seats.select_related("seat").all()
+        return EventSeatSerializer(event_seats, many=True).data
