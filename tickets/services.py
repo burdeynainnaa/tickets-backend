@@ -126,7 +126,7 @@ def generate_ticket_pdf(ticket):
         details.append(("Місце", "Вільна зона (без прив'язки до місця)"))
         price = getattr(event, "price", None)
 
-    if price:
+    if price is not None:
         details.append(("Вартість", f"{price} грн"))
 
     user_name = ticket.user.get_full_name().strip() or ticket.user.username
