@@ -88,6 +88,10 @@ class OrderList(APIView):
                 is_reserved_by_other = (
                     locked_seat.status == EventSeat.Status.RESERVED
                     and locked_seat.reserved_by_id != request.user.id
+                    and (
+                        locked_seat.reserved_until is None
+                        or locked_seat.reserved_until > now
+                    )
                 )
                 if is_sold or is_reserved_by_other:
                     return Response(
