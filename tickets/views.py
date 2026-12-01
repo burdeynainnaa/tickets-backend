@@ -59,7 +59,9 @@ class TicketPDFView(APIView):
     )
     def get(self, request, id):
         ticket = get_object_or_404(
-            Ticket.objects.select_related("event__venue", "event__artist", "event__hall", "seat__seat", "user"),
+            Ticket.objects.select_related(
+                "event__venue", "event__artist", "event__hall", "seat__seat", "user"
+            ),
             id=id,
             user=request.user,
         )
