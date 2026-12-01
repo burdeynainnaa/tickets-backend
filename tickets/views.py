@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from .models import Ticket
 from .serializers import TicketSerializer
-from .services import generate_qr_png
+from .services import generate_qr_png, generate_ticket_pdf
 
 # Create your views here.
 
@@ -27,7 +27,7 @@ class TicketListView(APIView):
         logger.debug(f"Користувач id={request.user.id} запитує список своїх квитків")
         tickets = (
             Ticket.objects.filter(user=request.user)
-            .select_related("event", "order")
+            .select_related("event", "order", "seat", "seat__seat")
             .order_by("-created_at")
         )
         serializer = TicketSerializer(tickets, many=True)
@@ -48,3 +48,29 @@ class TicketQRView(APIView):
         )
         png_bytes = generate_qr_png(ticket.qr_token)
         return HttpResponse(png_bytes, content_type="image/png")
+
+
+class TicketPDFView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary="Завантажити PDF-квиток з QR-кодом",
+        responses={(200, "application/pdf"): bytes, 404: dict},
+    )
+    def get(self, request, id):
+        ticket = get_object_or_404(
+            Ticket.objects.select_related(
+                "event__venue", "event__artist", "event__hall", "seat__seat", "user"
+            ),
+            id=id,
+            user=request.user,
+        )
+        logger.debug(
+            f"Користувач id={request.user.id} генерує PDF для квитка id={ticket.id}"
+        )
+        pdf_bytes = generate_ticket_pdf(ticket)
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'attachment; filename="eventify_ticket_{ticket.id}.pdf"'
+        )
+        return response

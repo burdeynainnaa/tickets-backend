@@ -144,6 +144,7 @@ class OrderList(APIView):
                 Ticket(
                     order=order,
                     event=item.event,
+                    seat=item.seat,
                     user=request.user,
                     qr_token=uuid.uuid4().hex,
                 )
