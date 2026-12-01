@@ -27,7 +27,7 @@ class TicketListView(APIView):
         logger.debug(f"Користувач id={request.user.id} запитує список своїх квитків")
         tickets = (
             Ticket.objects.filter(user=request.user)
-            .select_related("event", "order")
+            .select_related("event", "order", "seat", "seat__seat")
             .order_by("-created_at")
         )
         serializer = TicketSerializer(tickets, many=True)
@@ -59,7 +59,7 @@ class TicketPDFView(APIView):
     )
     def get(self, request, id):
         ticket = get_object_or_404(
-            Ticket.objects.select_related("event__venue", "event__artist", "user"),
+            Ticket.objects.select_related("event__venue", "event__artist", "event__hall", "seat__seat", "user"),
             id=id,
             user=request.user,
         )
