@@ -107,14 +107,32 @@ def generate_ticket_pdf(ticket):
         artist_name = getattr(artist, "name", str(artist))
         details.append(("Артист", artist_name))
 
-    price = getattr(event, "price", None)
+    event_seat = getattr(ticket, "seat", None)
+    if event_seat and getattr(event_seat, "seat", None):
+        seat_obj = event_seat.seat
+        if getattr(event, "hall", None):
+            hall_name = event.hall.name
+        else:
+            hall_name = "Зала"
+        category_name = seat_obj.get_category_display()
+        parts = [hall_name]
+        if seat_obj.sector:
+            parts.append(f"Сектор {seat_obj.sector}")
+        parts.append(f"Ряд {seat_obj.row}, Місце {seat_obj.number} ({category_name})")
+        seat_str = " • ".join(parts)
+        details.append(("Місце", seat_str))
+        price = event_seat.price
+    else:
+        details.append(("Місце", "Вільна зона (без прив'язки до місця)"))
+        price = getattr(event, "price", None)
+
     if price:
         details.append(("Вартість", f"{price} грн"))
 
     user_name = ticket.user.get_full_name().strip() or ticket.user.username
     details.append(("Власник квитка", user_name))
 
-    current_y = card_top - 62 * mm
+    current_y = card_top - 58 * mm
     for label, value in details:
         pdf.setFillColor(colors.HexColor("#94a3b8"))
         pdf.setFont("Arial", 9.5)
@@ -123,7 +141,7 @@ def generate_ticket_pdf(ticket):
         pdf.setFillColor(colors.HexColor("#e2e8f0"))
         pdf.setFont("Arial-Bold", 12)
         pdf.drawString(content_x, current_y - 5.5 * mm, str(value))
-        current_y -= 16 * mm
+        current_y -= 13.5 * mm
 
     tear_y = card_bottom + 82 * mm
     pdf.setStrokeColor(colors.HexColor("#a855f7"))
