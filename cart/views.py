@@ -59,7 +59,11 @@ class CartDetail(APIView):
                     .filter(pk=item.seat_id)
                     .first()
                 )
-                if (event_seat and event_seat.status == EventSeat.Status.RESERVED and event_seat.reserved_by_id == request.user.id):
+                if (
+                    event_seat
+                    and event_seat.status == EventSeat.Status.RESERVED
+                    and event_seat.reserved_by_id == request.user.id
+                ):
                     event_seat.status = EventSeat.Status.AVAILABLE
                     event_seat.reserved_by = None
                     event_seat.reserved_until = None
