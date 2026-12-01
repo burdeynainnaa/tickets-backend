@@ -20,6 +20,7 @@ from .models import Artist, Event, Venue
 from .serializers import (
     ArtistSerializer,
     EventSerializer,
+    HallLayoutSerializer,
     VenueSerializer,
 )
 
@@ -184,6 +185,21 @@ class EventDetail(APIView):
             )
         logger.info(f"Адміністратор id={request.user.id} видалив подію id={id}")
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class EventSeatsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, id):
+        event = get_object_or_404(Event.objects.select_related("hall"), id=id)
+        if not event.hall:
+            return Response(
+                {"error": "Для цієї події не передбачено вибір місць."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = HallLayoutSerializer(event.hall, context={"event": event})
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 @extend_schema_view(

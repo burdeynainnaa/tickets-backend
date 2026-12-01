@@ -5,7 +5,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.utils import timezone
 
-from backend.models import Event
+from backend.models import Event, EventSeat, Hall, Seat
 from cart.models import Cart
 from orders.models import Order, OrderItem
 
@@ -95,3 +95,30 @@ def test_get_orders_returns_only_own_orders(api_client, user, event):
     assert response.status_code == 200
     assert len(response.data) == 1
     assert response.data[0]["id"] == order1.id
+
+
+@pytest.mark.django_db
+def test_create_order_with_vip_seat_marks_seat_sold(api_client, user, event):
+    hall = Hall.objects.create(venue=event.venue, name="Велика зала")
+    Seat.objects.create(
+        hall=hall, row=1, number=1, x=100, y=120, category=Seat.Category.VIP
+    )
+    event.hall = hall
+    event.save()
+    event_seat = event.event_seats.first()
+
+    authenticate_client(api_client)
+    api_client.post(
+        "/api/cart/",
+        {"event_id": event.id, "seat_id": event_seat.id},
+        format="json",
+    )
+
+    response = api_client.post("/api/orders/", format="json")
+    assert response.status_code == 201
+    expected_price = Decimal(str(event.price)) * Decimal("1.30")
+    assert Decimal(response.data["total_price"]) == expected_price
+    assert response.data["items"][0]["seat"]["id"] == event_seat.id
+
+    event_seat.refresh_from_db()
+    assert event_seat.status == EventSeat.Status.SOLD
