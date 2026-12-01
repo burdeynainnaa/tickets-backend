@@ -1,12 +1,13 @@
 from rest_framework import serializers
 
-from backend.serializers import EventForSerializer
+from backend.serializers import EventForSerializer, EventSeatSerializer
 
 from .models import Ticket
 
 
 class TicketSerializer(serializers.ModelSerializer):
     event = EventForSerializer(read_only=True)
+    seat = EventSeatSerializer(read_only=True)
 
     class Meta:
         model = Ticket
@@ -14,6 +15,7 @@ class TicketSerializer(serializers.ModelSerializer):
             "id",
             "order_id",
             "event",
+            "seat",
             "qr_token",
             "created_at",
             "is_used",
