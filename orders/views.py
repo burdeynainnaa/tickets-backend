@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from backend.models import EventSeat
 from cart.models import Cart
 from tickets.models import Ticket
 
@@ -27,9 +28,9 @@ class OrderList(APIView):
         responses={200: OrderSerializer(many=True)},
     )
     def get(self, request):
-        logger.debug("Користувач id=%s запитує історію замовлень", request.user.id)
+        logger.debug(f"Користувач id={request.user.id} запитує історію замовлень")
         orders = Order.objects.filter(user=request.user).prefetch_related(
-            "items__event"
+            "items__event", "items__seat", "items__seat__seat"
         )
         serializer = OrderSerializer(orders, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -41,12 +42,13 @@ class OrderList(APIView):
     )
     def post(self, request):
         cart_items = list(
-            Cart.objects.filter(user=request.user).select_related("event")
+            Cart.objects.filter(user=request.user).select_related(
+                "event", "seat", "seat__seat"
+            )
         )
         if not cart_items:
             logger.warning(
-                "Користувач id=%s намагався оформити замовлення з порожнім кошиком",
-                request.user.id,
+                f"Користувач id={request.user.id} намагався оформити замовлення з порожнім кошиком"
             )
             return Response(
                 {
@@ -59,9 +61,7 @@ class OrderList(APIView):
         for item in cart_items:
             if item.event.date < now:
                 logger.warning(
-                    "Користувач id=%s має минулу подію id=%s у кошику",
-                    request.user.id,
-                    item.event.id,
+                    f"Користувач id={request.user.id} має минулу подію id={item.event.id} у кошику"
                 )
                 return Response(
                     {
@@ -70,25 +70,74 @@ class OrderList(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        total_price = sum(
-            (item.event.price * item.amount for item in cart_items),
-            Decimal("0.00"),
-        )
-
         with transaction.atomic():
+            seat_ids = [item.seat_id for item in cart_items if item.seat_id]
+            locked_seats = {}
+            if seat_ids:
+                for event_seat in EventSeat.objects.select_for_update().filter(
+                    id__in=seat_ids
+                ):
+                    locked_seats[event_seat.id] = event_seat
+
+            for item in cart_items:
+                if not item.seat_id:
+                    continue
+
+                locked_seat = locked_seats[item.seat_id]
+                is_sold = locked_seat.status == EventSeat.Status.SOLD
+                is_reserved_by_other = (
+                    locked_seat.status == EventSeat.Status.RESERVED
+                    and locked_seat.reserved_by_id != request.user.id
+                    and (
+                        locked_seat.reserved_until is None
+                        or locked_seat.reserved_until > now
+                    )
+                )
+                if is_sold or is_reserved_by_other:
+                    return Response(
+                        {
+                            "error": f"Місце ({locked_seat.seat}) вже недоступне для покупки."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            total_price = Decimal("0.00")
+            for item in cart_items:
+                if item.seat_id:
+                    unit_price = locked_seats[item.seat_id].price
+                else:
+                    unit_price = item.event.price
+                total_price += unit_price * item.amount
+
             order = Order.objects.create(
                 user=request.user,
                 total_price=total_price,
             )
-            order_items = [
-                OrderItem(
-                    order=order,
-                    event=item.event,
-                    amount=item.amount,
-                    price=item.event.price,
+
+            order_items = []
+            for item in cart_items:
+                if item.seat_id:
+                    locked_seat = locked_seats[item.seat_id]
+                    locked_seat.status = EventSeat.Status.SOLD
+                    locked_seat.reserved_by = request.user
+                    locked_seat.reserved_until = None
+                    locked_seat.save(
+                        update_fields=["status", "reserved_by", "reserved_until"]
+                    )
+                    unit_price = locked_seat.price
+                else:
+                    unit_price = item.event.price
+
+                order_items.append(
+                    OrderItem(
+                        order=order,
+                        event=item.event,
+                        seat=item.seat,
+                        amount=item.amount,
+                        price=unit_price,
+                    )
                 )
-                for item in cart_items
-            ]
+
             OrderItem.objects.bulk_create(order_items)
 
             tickets = [
@@ -105,13 +154,11 @@ class OrderList(APIView):
 
             Cart.objects.filter(user=request.user).delete()
 
-        order = Order.objects.prefetch_related("items__event").get(id=order.id)
+        order = Order.objects.prefetch_related(
+            "items__event", "items__seat", "items__seat__seat"
+        ).get(id=order.id)
         logger.info(
-            "Користувач id=%s оформив замовлення id=%s (сума=%s, позицій=%s, квитків=%s)",
-            request.user.id,
-            order.id,
-            order.total_price,
-            len(order_items),
-            len(tickets),
+            f"Користувач id={request.user.id} оформив замовлення id={order.id} "
+            f"(сума={order.total_price}, позицій={len(order_items)}, квитків={len(tickets)})"
         )
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)

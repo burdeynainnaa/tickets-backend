@@ -1,10 +1,13 @@
 import logging
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from backend.models import EventSeat
 
 from .models import Cart
 from .serializers import CartSerializer
@@ -19,7 +22,9 @@ class CartList(APIView):
 
     def get(self, request):
         logger.debug(f"Користувач id={request.user.id} запитує свій кошик")
-        items = Cart.objects.filter(user=request.user).select_related("event")
+        items = Cart.objects.filter(user=request.user).select_related(
+            "event", "seat", "seat__seat"
+        )
         serializer = CartSerializer(items, many=True)
         return Response(serializer.data)
 
@@ -40,13 +45,28 @@ class CartDetail(APIView):
         item = get_object_or_404(Cart, id=id)
         if item.user != request.user:
             logger.warning(
-                f"користувач id={request.user.id} намагався видалити позицію кошика id={id}"
+                f"Користувач id={request.user.id} намагався видалити позицію кошика id={id}"
             )
             return Response(
                 {"error": "Ви не маєте прав видаляти цю позицію з кошика"},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        item.delete()
+        with transaction.atomic():
+            if item.seat_id:
+                event_seat = (
+                    EventSeat.objects.select_for_update()
+                    .filter(pk=item.seat_id)
+                    .first()
+                )
+                if (event_seat and event_seat.status == EventSeat.Status.RESERVED and event_seat.reserved_by_id == request.user.id):
+                    event_seat.status = EventSeat.Status.AVAILABLE
+                    event_seat.reserved_by = None
+                    event_seat.reserved_until = None
+                    event_seat.save(
+                        update_fields=["status", "reserved_by", "reserved_until"]
+                    )
+            item.delete()
+
         logger.info(f"Користувач id={request.user.id} видалив позицію кошика id={id}")
         return Response(status=status.HTTP_204_NO_CONTENT)
