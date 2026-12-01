@@ -87,7 +87,9 @@ class TicketVerifyView(APIView):
                     "event_title": serializers.CharField(required=False),
                     "ticket_code": serializers.CharField(required=False),
                     "seat": OpenApiTypes.OBJECT,
-                    "used_at": serializers.DateTimeField(allow_null=True, required=False),
+                    "used_at": serializers.DateTimeField(
+                        allow_null=True, required=False
+                    ),
                 },
             )
         },
@@ -160,7 +162,9 @@ class TicketVerifyView(APIView):
                         "event_title": event_title,
                         "ticket_code": ticket.qr_token[:12],
                         "seat": seat_data,
-                        "used_at": ticket.used_at.isoformat() if ticket.used_at else None,
+                        "used_at": ticket.used_at.isoformat()
+                        if ticket.used_at
+                        else None,
                     },
                     status=status.HTTP_200_OK,
                 )
@@ -184,6 +188,7 @@ class TicketVerifyView(APIView):
                 },
                 status=status.HTTP_200_OK,
             )
+
 
 class TicketPDFView(APIView):
     permission_classes = [IsAuthenticated]
