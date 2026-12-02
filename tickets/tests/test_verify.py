@@ -27,16 +27,24 @@ def _create_event(title: str, price: Decimal = Decimal("500.00")) -> Event:
     )
 
 
+def _create_staff_user(username: str) -> User:
+    return User.objects.create_user(
+        username=username,
+        password="password123",
+        is_staff=True,
+    )
+
+
 @pytest.mark.django_db
 def test_verify_valid_ticket_marks_used():
-    user = User.objects.create_user(username="controller", password="password123")
+    staff_user = _create_staff_user("controller")
     price = Decimal("500.00")
     event = _create_event("Тестова подія", price)
-    order = Order.objects.create(user=user, total_price=price)
-    ticket = Ticket.objects.create(user=user, event=event, order=order)
+    order = Order.objects.create(user=staff_user, total_price=price)
+    ticket = Ticket.objects.create(user=staff_user, event=event, order=order)
 
     client = APIClient()
-    client.force_authenticate(user=user)
+    client.force_authenticate(user=staff_user)
 
     response = client.post(
         "/api/tickets/verify/",
@@ -56,13 +64,13 @@ def test_verify_valid_ticket_marks_used():
 
 @pytest.mark.django_db
 def test_verify_already_used_ticket():
-    user = User.objects.create_user(username="controller2", password="password123")
+    staff_user = _create_staff_user("controller2")
     price = Decimal("450.00")
     event = _create_event("Концерт", price)
-    order = Order.objects.create(user=user, total_price=price)
+    order = Order.objects.create(user=staff_user, total_price=price)
     used_time = timezone.now()
     ticket = Ticket.objects.create(
-        user=user,
+        user=staff_user,
         event=event,
         order=order,
         is_used=True,
@@ -70,7 +78,7 @@ def test_verify_already_used_ticket():
     )
 
     client = APIClient()
-    client.force_authenticate(user=user)
+    client.force_authenticate(user=staff_user)
 
     response = client.post(
         "/api/tickets/verify/",
@@ -85,9 +93,9 @@ def test_verify_already_used_ticket():
 
 @pytest.mark.django_db
 def test_verify_unknown_token_returns_404():
-    user = User.objects.create_user(username="controller3", password="password123")
+    staff_user = _create_staff_user("controller3")
     client = APIClient()
-    client.force_authenticate(user=user)
+    client.force_authenticate(user=staff_user)
 
     response = client.post(
         "/api/tickets/verify/",
@@ -101,9 +109,9 @@ def test_verify_unknown_token_returns_404():
 
 @pytest.mark.django_db
 def test_verify_blank_token_returns_400():
-    user = User.objects.create_user(username="controller4", password="password123")
+    staff_user = _create_staff_user("controller4")
     client = APIClient()
-    client.force_authenticate(user=user)
+    client.force_authenticate(user=staff_user)
 
     response = client.post(
         "/api/tickets/verify/",
@@ -113,6 +121,25 @@ def test_verify_blank_token_returns_400():
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert response.data["status"] == "INVALID"
+
+
+@pytest.mark.django_db
+def test_verify_non_staff_user_returns_403():
+    regular_user = User.objects.create_user(
+        username="buyer",
+        password="password123",
+        is_staff=False,
+    )
+    client = APIClient()
+    client.force_authenticate(user=regular_user)
+
+    response = client.post(
+        "/api/tickets/verify/",
+        {"token": "some_token"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 @pytest.mark.django_db

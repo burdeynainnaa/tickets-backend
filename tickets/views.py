@@ -7,7 +7,7 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -29,7 +29,8 @@ def _serialize_seat(ticket: Ticket):
     event_seat = getattr(seat, "seat", seat)
     hall = getattr(event_seat, "hall", None)
     return {
-        "sector": getattr(hall, "name", None),
+        "hall": getattr(hall, "name", None),
+        "sector": getattr(event_seat, "sector", None) or None,
         "row": getattr(event_seat, "row", None),
         "number": getattr(event_seat, "number", None),
         "category": getattr(event_seat, "category", None),
@@ -71,7 +72,7 @@ class TicketQRView(APIView):
 
 
 class TicketVerifyView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsAdminUser]
 
     @extend_schema(
         summary="Перевірити та погасити QR-токен квитка",
@@ -131,7 +132,14 @@ class TicketVerifyView(APIView):
         with transaction.atomic():
             ticket = (
                 Ticket.objects.select_for_update()
-                .select_related("event", "order")
+                .select_related(
+                    "event",
+                    "event__hall",
+                    "order",
+                    "seat",
+                    "seat__seat",
+                    "seat__seat__hall",
+                )
                 .filter(qr_token=raw_token)
                 .first()
             )
