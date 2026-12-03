@@ -1,9 +1,9 @@
-def create_hall_with_seats(Hall, Seat, venue, hall_cfg):
+def create_hall_with_seats(hall_model, seat_model, venue, hall_cfg):
     step_x, step_y = 36, 38
     aisle_gap, sector_gap = 26, 30
     canvas_width = 860
 
-    hall = Hall.objects.create(
+    hall = hall_model.objects.create(
         venue=venue,
         name=hall_cfg["hall_name"],
         width=canvas_width,
@@ -49,7 +49,7 @@ def create_hall_with_seats(Hall, Seat, venue, hall_cfg):
                     category = "vip"
 
                 seats.append(
-                    Seat(
+                    seat_model(
                         hall=hall,
                         sector=sec["name"],
                         row=row_num,
@@ -64,5 +64,5 @@ def create_hall_with_seats(Hall, Seat, venue, hall_cfg):
 
     hall.height = current_y + 30
     hall.save(update_fields=["height"])
-    Seat.objects.bulk_create(seats)
+    seat_model.objects.bulk_create(seats)
     return hall
