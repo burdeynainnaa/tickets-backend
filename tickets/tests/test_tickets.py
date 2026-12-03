@@ -202,6 +202,7 @@ def test_get_pdf_ticket_with_seat(api_client, user, event):
     )
     assert response.content.startswith(b"%PDF-")
 
+
 @pytest.mark.django_db
 def test_create_order_tickets_sends_email(api_client, user, event):
     Cart.objects.create(user=user, event=event, amount=1)
@@ -214,6 +215,7 @@ def test_create_order_tickets_sends_email(api_client, user, event):
     sent_email = mail.outbox[0]
     assert sent_email.to == ["user@example.com"]
     assert len(sent_email.attachments) == 1
+
 
 @pytest.mark.django_db
 def test_create_order_without_email_does_not_fail(api_client, user, event):

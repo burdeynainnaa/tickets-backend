@@ -14,6 +14,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
 from .models import Ticket
 
 logger = logging.getLogger(__name__)
@@ -200,24 +201,33 @@ def generate_ticket_pdf(ticket):
     pdf.save()
     return buffer.getvalue()
 
+
 def send_order_tickets_email(order):
     user = order.user
     user_email = (getattr(user, "email", "") or "").strip()
     if not user_email:
-        logger.warning(f"Замовлення id={order.id}: у користувача id={user.id} не вказано email, лист не надіслано")
+        logger.warning(
+            f"Замовлення id={order.id}: у користувача id={user.id} не вказано email, лист не надіслано"
+        )
         return False
-    
-    tickets = list(Ticket.objects.filter(order=order, user=user).select_related(
-        "event__venue", 
-        "event__artist",
-        "event__hall",
-        "seat__seat",
-        "user",
-        ).order_by("id"))
+
+    tickets = list(
+        Ticket.objects.filter(order=order, user=user)
+        .select_related(
+            "event__venue",
+            "event__artist",
+            "event__hall",
+            "seat__seat",
+            "user",
+        )
+        .order_by("id")
+    )
     if not tickets:
-        logger.warning(f"Замовлення id={order.id}: не знайдено жодного квитка для відправки на email")
+        logger.warning(
+            f"Замовлення id={order.id}: не знайдено жодного квитка для відправки на email"
+        )
         return False
-    
+
     user_name = user.get_full_name().strip() or user.username
     subject = f"Eventify - Ваші квитки за замовленням №{order.id}"
     text = (
@@ -253,4 +263,3 @@ def send_order_tickets_email(order):
     except (smtplib.SMTPException, OSError):
         logger.exception(f"Не вдалося надіслати лист із квитками на {user_email} ")
         return False
-    
