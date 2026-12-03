@@ -27,7 +27,7 @@ def _create_event(title: str, price: Decimal = Decimal("500.00")) -> Event:
     )
 
 
-def _create_staff_user(username: str) -> User:
+def _create_staff_user(username: str):
     return User.objects.create_user(
         username=username,
         password="password123",
