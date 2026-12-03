@@ -2,6 +2,7 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import User
+from django.core import mail
 
 from backend.models import EventSeat, Hall, Seat
 from cart.models import Cart
@@ -200,3 +201,29 @@ def test_get_pdf_ticket_with_seat(api_client, user, event):
         == f'attachment; filename="eventify_ticket_{ticket.id}.pdf"'
     )
     assert response.content.startswith(b"%PDF-")
+
+
+@pytest.mark.django_db
+def test_create_order_tickets_sends_email(api_client, user, event):
+    Cart.objects.create(user=user, event=event, amount=1)
+    authenticate_client(api_client)
+    response = api_client.post("/api/orders/", format="json")
+
+    assert response.status_code == 201
+    assert len(mail.outbox) == 1
+
+    sent_email = mail.outbox[0]
+    assert sent_email.to == ["user@example.com"]
+    assert len(sent_email.attachments) == 1
+
+
+@pytest.mark.django_db
+def test_create_order_without_email_does_not_fail(api_client, user, event):
+    user.email = ""
+    user.save(update_fields=["email"])
+    Cart.objects.create(user=user, event=event, amount=1)
+    authenticate_client(api_client)
+    response = api_client.post("/api/orders/", format="json")
+
+    assert response.status_code == 201
+    assert len(mail.outbox) == 0

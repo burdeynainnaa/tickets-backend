@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from backend.models import EventSeat
 from cart.models import Cart
 from tickets.models import Ticket
+from tickets.services import send_order_tickets_email
 
 from .models import Order, OrderItem
 from .serializers import OrderSerializer
@@ -162,4 +163,5 @@ class OrderList(APIView):
             f"Користувач id={request.user.id} оформив замовлення id={order.id} "
             f"(сума={order.total_price}, позицій={len(order_items)}, квитків={len(tickets)})"
         )
+        send_order_tickets_email(order)
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)

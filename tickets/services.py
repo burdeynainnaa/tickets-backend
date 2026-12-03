@@ -1,8 +1,11 @@
 import io
+import logging
+import smtplib
 from pathlib import Path
 
 import segno
 from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -11,6 +14,10 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
+from .models import Ticket
+
+logger = logging.getLogger(__name__)
 
 FONTS_DIR = Path(settings.BASE_DIR) / "tickets" / "assets" / "fonts"
 
@@ -193,3 +200,66 @@ def generate_ticket_pdf(ticket):
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
+
+
+def send_order_tickets_email(order):
+    user = order.user
+    user_email = (getattr(user, "email", "") or "").strip()
+    if not user_email:
+        logger.warning(
+            f"Замовлення id={order.id}: у користувача id={user.id} не вказано email, лист не надіслано"
+        )
+        return False
+
+    tickets = list(
+        Ticket.objects.filter(order=order, user=user)
+        .select_related(
+            "event__venue",
+            "event__artist",
+            "event__hall",
+            "seat__seat",
+            "user",
+        )
+        .order_by("id")
+    )
+    if not tickets:
+        logger.warning(
+            f"Замовлення id={order.id}: не знайдено жодного квитка для відправки на email"
+        )
+        return False
+
+    user_name = user.get_full_name().strip() or user.username
+    subject = f"Eventify - Ваші квитки за замовленням №{order.id}"
+    text = (
+        f"Вітаємо, {user_name}!\n\n"
+        f"Дякуємо за покупку на Eventify. Ваше замовлення №{order.id} успішно оформлено.\n"
+        f"Загальна сума: {order.total_price} грн.\n"
+        f"Кількість квитків: {len(tickets)}.\n\n"
+        "Ваші електронні PDF-квитки з QR-кодами прикріплено до цього листа.\n"
+        "Покажіть QR-код контролеру на вході.\n\n"
+        "З повагою,\n"
+        "Команда Eventify"
+    )
+
+    email = EmailMultiAlternatives(
+        subject=subject,
+        body=text,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[user_email],
+    )
+
+    for ticket in tickets:
+        pdf_bytes = generate_ticket_pdf(ticket)
+        email.attach(
+            filename=f"eventify_ticket_{ticket.id}.pdf",
+            content=pdf_bytes,
+            mimetype="application/pdf",
+        )
+
+    try:
+        email.send(fail_silently=False)
+        logger.info(f"Надіслано лист із {len(tickets)} PDF-квитками на {user_email} ")
+        return True
+    except (smtplib.SMTPException, OSError):
+        logger.exception(f"Не вдалося надіслати лист із квитками на {user_email} ")
+        return False
